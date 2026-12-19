@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin — Index Premium Desk</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/app.js"></script></head><body>
+<div id="site-header"></div>
+<main class="wrap">
+<section id="authBox" class="auth card hidden">
+  <h2 style="margin-top:0">Admin login</h2>
+  <form id="authForm" class="grid">
+    <div><label>Email</label><input id="email" type="email" required autocomplete="email"></div>
+    <div><label>Password</label><input id="password" type="password" required autocomplete="current-password"></div>
+    <button class="btn">Login</button><div class="msg" id="authMsg"></div>
+  </form>
+</section>
+
+<section id="app" class="hidden">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:24px">
+    <h1 style="font-size:30px;margin:0">Admin</h1><button class="btn alt sm" id="out">Sign out</button></div>
+  <div class="tabs"><button data-t="log" class="on">Trade log</button><button data-t="clients">Clients</button><button data-t="settings">Settings</button></div>
+
+  <!-- TRADE LOG -->
+  <div id="t-log">
+    <div class="card">
+      <h3 style="margin-top:0" id="formTitle">Add trade</h3>
+      <form id="tf" class="form">
+        <div><label>Date</label><input type="date" id="f_date" required></div>
+        <div class="wide" style="grid-column:span 2"><label>Instrument</label><input id="f_inst" placeholder="SENSEX 24TH DEC 82700 PE" required></div>
+        <div><label>Qty</label><input type="number" id="f_qty" min="0" step="1"></div>
+        <div><label>Entry price</label><input type="number" id="f_entry" step="0.05"></div>
+        <div><label>Exit price (blank = open)</label><input type="number" id="f_exit" step="0.05"></div>
+        <div><label>TSL hit points</label><input type="number" id="f_tsl" step="0.05"></div>
+        <div><label>Charges ₹ (auto if blank)</label><input type="number" id="f_chg" step="0.01"></div>
+        <div><label>Status</label><select id="f_status"><option value="auto">Auto</option><option>Not active</option></select></div>
+        <div class="wide"><label>Notes</label><input id="f_notes" placeholder="e.g. BEARISH SETUP"></div>
+        <div class="wide hint" id="calc"></div>
+        <div class="wide"><button class="btn" id="saveBtn">Save trade</button> <button type="button" class="btn alt" id="cancelBtn">Clear</button>
+          <span class="msg" id="fmsg"></span></div>
+      </form>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:18px 0 10px">
+      <div><label>Month</label><select id="fMonth"></select></div>
+      <button class="btn alt sm" id="csv">Download CSV backup</button>
+      <span class="hint" id="tot"></span>
+    </div>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Instrument</th><th class="r">Qty</th><th class="r">Entry</th><th class="r">Exit</th><th class="r">TSL</th><th class="r">Points</th><th class="r">Charges</th><th class="r">Net P&amp;L</th><th>Result</th><th>Notes</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+
+  <!-- CLIENTS -->
+  <div id="t-clients" class="hidden">
+    <p class="hint">New client sign-ups appear here. Approve to give them access to the trade log.</p>
+    <div class="scroll free"><table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Status</th><th></th></tr></thead><tbody id="cl"></tbody></table></div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="t-settings" class="hidden"><div class="card" style="max-width:480px">
+    <div class="grid"><div><label>Starting capital ₹</label><input type="number" id="s_cap"></div>
+    <div><label>Capital used per trade %</label><input type="number" id="s_pct"></div>
+    <button class="btn" id="s_save">Save settings</button><div class="msg" id="s_msg"></div></div></div></div>
+</section>
+</main>
+<div id="site-footer"></div>
+<script>
+IPD.shell("admin.html");
+const $ = (id) => document.getElementById(id), sb = IPD.sb, num = (v) => v === "" || v == null ? null : Number(v);
+let all = [], editId = null, settings = { starting_capital: 500000, capital_pct: 30 };
+const show = (id) => { ["authBox", "app"].forEach((x) => $(x).classList.toggle("hidden", x !== id)); };
+const msg = (el, t, ok) => { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = t; };
+if (!sb) { show("authBox"); msg($("authMsg"), "Site not configured yet (see js/config.js).", false); }
+
+$("authForm").onsubmit = async (e) => { e.preventDefault(); if (!sb) return;
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  if (error) return msg($("authMsg"), error.message, false); init(); };
+$("out").onclick = async () => { await sb.auth.signOut(); show("authBox"); };
+
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  ["log", "clients", "settings"].forEach((t) => $("t-" + t).classList.toggle("hidden", t !== b.dataset.t));
+  if (b.dataset.t === "clients") loadClients(); });
+
+async function init() {
+  if (!sb) return;
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show("authBox");
+  const { data: p } = await sb.from("profiles").select("role").eq("id", session.user.id).single();
+  if (!p || p.role !== "admin") { await sb.auth.signOut(); show("authBox"); return msg($("authMsg"), "This account is not an admin.", false); }
+  show("app");
+  const { data: s } = await sb.from("settings").select("*").eq("id", 1).single();
+  if (s) { settings = s; $("s_cap").value = s.starting_capital; $("s_pct").value = s.capital_pct; }
+  $("f_date").value = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  await load();
+}
+async function load() { all = await IPD.fetchAllTrades();
+  const months = [...new Set(all.map((t) => t.trade_date.slice(0, 7)))].reverse();
+  const cur = $("fMonth").value;
+  $("fMonth").innerHTML = '<option value="">All months</option>' + months.map((m) => `<option value="${m}">${IPD.monthLabel(m)}</option>`).join("");
+  $("fMonth").value = months.includes(cur) ? cur : (months[0] || ""); draw(); calc(); }
+function draw() {
+  const m = $("fMonth").value, list = all.filter((t) => !m || t.trade_date.startsWith(m)).reverse();
+  const s = IPD.stats(list);
+  $("tot").textContent = `${list.length} rows · net ${IPD.inr(s.net)} · ${IPD.num(s.points)} pts`;
+  $("rows").innerHTML = list.map((t) => `<tr><td>${IPD.fmtDate(t.trade_date)}</td><td>${IPD.esc(t.instrument)}</td><td class="r">${IPD.num(t.qty)}</td><td class="r">${IPD.num(t.entry_price)}</td><td class="r">${IPD.num(t.exit_price)}</td><td class="r">${IPD.num(t.tsl_points)}</td>
+   <td class="r ${IPD.cls(t.points)}">${IPD.num(t.points)}</td><td class="r">${IPD.num(t.charges)}</td><td class="r ${IPD.cls(t.net_pnl)}">${IPD.inr(t.net_pnl, 2)}</td><td>${IPD.tag(t.status)}</td><td style="white-space:normal;min-width:140px">${IPD.esc(t.notes)}</td>
+   <td><button class="btn alt sm" onclick="edit(${t.id})">Edit</button> <button class="btn red sm" onclick="del(${t.id})">Del</button></td></tr>`).join("");
+}
+$("fMonth").onchange = draw;
+
+// live helper: points / suggested qty / auto charges
+function autoCharges() { const q = num($("f_qty").value), x = num($("f_exit").value);
+  return q && x != null ? Math.round((q * x * 0.001 + 40) * 100) / 100 : null; }
+function calc() {
+  const q = num($("f_qty").value), e = num($("f_entry").value), x = num($("f_exit").value);
+  const budget = settings.starting_capital * settings.capital_pct / 100;
+  let t = `${settings.capital_pct}% of ${IPD.inr(settings.starting_capital)} = ${IPD.inr(budget)}` + (e ? ` → about ${Math.floor(budget / e)} qty at ${e}` : "");
+  if (q && e != null && x != null) { const pts = x - e, ch = num($("f_chg").value) ?? autoCharges(); t += ` · Points ${IPD.num(pts)} · Net ≈ ${IPD.inr(pts * q - ch, 2)} (charges ${IPD.inr(ch, 2)})`; }
+  $("calc").textContent = t;
+}
+["f_qty", "f_entry", "f_exit", "f_chg"].forEach((i) => $(i).oninput = calc);
+
+$("tf").onsubmit = async (ev) => { ev.preventDefault();
+  const entry = num($("f_entry").value), exit = num($("f_exit").value), qty = num($("f_qty").value);
+  let status = $("f_status").value, charges = num($("f_chg").value), tsl = num($("f_tsl").value);
+  if (status === "auto") {
+    if (entry != null && exit != null) status = exit > entry ? "Profit" : exit < entry ? "Loss" : "Breakeven"; else status = "Open";
+    if (charges == null) charges = autoCharges();
+  } else { charges = tsl = null; }
+  const row = { trade_date: $("f_date").value, instrument: $("f_inst").value.trim().toUpperCase().replace(/\s+/g, " "), status, qty, entry_price: entry, exit_price: exit,
+    tsl_points: tsl, charges, notes: $("f_notes").value.trim() || null };
+  if (status === "Not active") row.qty = row.entry_price = row.exit_price = null;
+  const r = editId ? await sb.from("trades").update(row).eq("id", editId) : await sb.from("trades").insert(row);
+  if (r.error) return msg($("fmsg"), r.error.message, false);
+  msg($("fmsg"), "Saved ✓", true); clearForm(true); await load(); };
+function clearForm(keepDate) { editId = null; $("tf").reset(); $("formTitle").textContent = "Add trade"; $("saveBtn").textContent = "Save trade";
+  if (!keepDate) $("f_date").value = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); calc(); }
+$("cancelBtn").onclick = () => { clearForm(); $("fmsg").textContent = ""; };
+window.edit = (id) => { const t = all.find((x) => x.id === id); editId = id; window.scrollTo({ top: 0, behavior: "smooth" });
+  $("formTitle").textContent = "Edit trade"; $("saveBtn").textContent = "Update trade";
+  $("f_date").value = t.trade_date; $("f_inst").value = t.instrument; $("f_qty").value = t.qty ?? ""; $("f_entry").value = t.entry_price ?? "";
+  $("f_exit").value = t.exit_price ?? ""; $("f_tsl").value = t.tsl_points ?? ""; $("f_chg").value = t.charges ?? ""; $("f_notes").value = t.notes ?? "";
+  $("f_status").value = t.status === "Not active" ? "Not active" : "auto"; calc(); };
+window.del = async (id) => { if (!confirm("Delete this trade permanently?")) return;
+  const { error } = await sb.from("trades").delete().eq("id", id); if (error) alert(error.message); else load(); };
+
+$("csv").onclick = () => { const h = ["trade_date", "instrument", "qty", "entry_price", "exit_price", "tsl_points", "points", "charges", "net_pnl", "status", "notes"];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const blob = new Blob([[h.join(",")].concat(all.map((t) => h.map((k) => q(t[k])).join(","))).join("\n")], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "trade-log-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click(); };
+
+async function loadClients() {
+  const { data, error } = await sb.from("profiles").select("*").eq("role", "client").order("created_at", { ascending: false });
+  if (error) return;
+  $("cl").innerHTML = data.map((p) => `<tr><td>${IPD.esc(p.full_name) || "—"}</td><td>${IPD.esc(p.email)}</td><td>${IPD.fmtDate(p.created_at)}</td>
+    <td>${p.approved ? '<span class="tag Profit">Approved</span>' : '<span class="tag Open">Pending</span>'}</td>
+    <td><button class="btn ${p.approved ? "alt" : ""} sm" onclick="approve('${p.id}',${!p.approved})">${p.approved ? "Revoke" : "Approve"}</button></td></tr>`).join("") || '<tr><td colspan="5" class="hint">No clients yet.</td></tr>';
+}
+window.approve = async (id, v) => { await sb.from("profiles").update({ approved: v }).eq("id", id); loadClients(); };
+$("s_save").onclick = async () => { const { error } = await sb.from("settings").update({ starting_capital: num($("s_cap").value), capital_pct: num($("s_pct").value) }).eq("id", 1);
+  if (error) return msg($("s_msg"), error.message, false); settings = { starting_capital: num($("s_cap").value), capital_pct: num($("s_pct").value) }; msg($("s_msg"), "Saved ✓", true); calc(); };
+init();
+</script></body></html>

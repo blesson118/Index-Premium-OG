@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Track Record — Index Premium Desk</title><meta name="description" content="Verified trading performance summary of Index Premium Desk.">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/app.js"></script></head><body>
+<div id="site-header"></div>
+<main class="wrap">
+
+<section class="hero"><h1>Track <span style="color:var(--green)">Record</span></h1>
+<p class="sub" id="sub">Performance log based on a ₹5 Lakh capital account, with each trade using about 30% of capital.</p></section>
+<section class="grid g4" id="stats"></section>
+<h2>Cumulative net P&amp;L</h2><div class="card" id="curve">Loading…</div>
+<h2>Month-wise performance</h2>
+<div class="scroll free"><table><thead><tr><th>Month</th><th class="r">Trades</th><th class="r">Wins</th><th class="r">Losses</th><th class="r">Points</th><th class="r">Net P&amp;L</th></tr></thead><tbody id="months"></tbody></table></div>
+<h2>Last 10 trading days</h2>
+<div class="scroll free"><table><thead><tr><th>Date</th><th class="r">Trades</th><th class="r">Points</th><th class="r">Net P&amp;L</th></tr></thead><tbody id="days"></tbody></table></div>
+<p class="hint">Net P&amp;L is after estimated brokerage and charges. Trade-by-trade details are available to approved clients after <a href="client.html">login</a>.</p>
+
+</main>
+<div id="site-footer"></div>
+<script>IPD.shell("track-record.html");
+(async()=>{const s=await IPD.publicSummary();if(!s){document.getElementById('curve').textContent='Data not available yet.';return;}
+const tile=(l,v,n,c='')=>`<div class="card stat"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
+const closed=s.trades;
+document.getElementById('stats').innerHTML=
+ tile('Net P&L',IPD.inr(s.net_pnl),'since '+IPD.monthLabel(s.monthly[0].month),IPD.cls(s.net_pnl))+
+ tile('Points captured',IPD.num(s.points),closed+' completed trades')+
+ tile('Win rate',(100*s.wins/closed).toFixed(1)+'%',s.wins+' profit · '+s.losses+' loss · '+s.breakeven+' breakeven')+
+ tile('Trading days',s.trading_days,'updated '+IPD.fmtDate(s.last_updated));
+document.getElementById('curve').innerHTML=IPD.curve(s.curve,s.starting_capital);
+const row=(a,b,c,d,e,f)=>`<tr><td>${a}</td><td class="r">${b}</td><td class="r">${c}</td><td class="r">${d}</td><td class="r ${IPD.cls(e)}">${IPD.num(e)}</td><td class="r ${IPD.cls(f)}">${IPD.inr(f)}</td></tr>`;
+document.getElementById('months').innerHTML=s.monthly.slice().reverse().map(m=>row(IPD.monthLabel(m.month),m.trades,m.wins,m.losses,m.points,m.net)).join('');
+document.getElementById('days').innerHTML=s.recent_days.map(d=>`<tr><td>${IPD.fmtDate(d.d)}</td><td class="r">${d.trades}</td><td class="r ${IPD.cls(d.points)}">${IPD.num(d.points)}</td><td class="r ${IPD.cls(d.net)}">${IPD.inr(d.net)}</td></tr>`).join('');})();</script></body></html>
