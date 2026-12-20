@@ -8,32 +8,54 @@
 <div id="site-header"></div>
 <main class="wrap">
 
-<section class="hero">
-  <h1>Professional Index Options Trading.<br><span class="g">Discipline. Patience. Risk Management.</span></h1>
-  <p class="sub">Welcome to Index Premium Desk, a dedicated index options trading service focused on identifying quality market opportunities through proper analysis and disciplined execution.</p>
-  <p><a class="btn" href="track-record.html">View Track Record</a> &nbsp; <a class="btn alt" href="services.html">Our Services</a></p>
+<section class="herogrid">
+  <div>
+    <div class="kicker">INDEX PREMIUM DESK</div>
+    <h1>Trade with Discipline.<br><span style="color:var(--green)">Grow with Patience.</span></h1>
+    <p class="sub">Professional index options trading — quality opportunities, capital protection and disciplined execution, tracked openly for everyone to see.</p>
+    <p style="margin-top:22px"><a class="btn big" href="track-record.html">View Our Track Record &nbsp;→</a></p>
+  </div>
+  <div class="art"><img src="assets/hero.svg" alt="Candlestick chart with a rising trend line"></div>
 </section>
-<section class="grid g4" id="stats"></section>
+
+<section class="grid g4" id="tiles" style="margin-top:22px"></section>
+
+<h2>Our trade status</h2>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+  <div class="card" style="grid-column:span 2;min-width:0"><div class="stat"><div class="l" id="eqTitle">Equity curve</div></div><div id="eq" style="margin-top:8px">Loading…</div></div>
+  <div class="card"><div class="stat"><div class="l">Trade outcomes</div></div><div id="dn" style="margin-top:8px"></div></div>
+</div>
+<p class="hint" id="basis"></p>
+<p style="text-align:center;margin:26px 0 6px"><a class="btn big" href="track-record.html">See every trade &amp; full performance →</a></p>
+
+<h2>Stay disciplined</h2>
+<div class="card"><div class="quote" id="quote"></div><div class="dots" id="dots"></div></div>
+
 <h2>Our approach</h2>
 <div class="grid g2">
-  <div class="card"><ul class="tick">
-    <li>Quality trade opportunities</li><li>Capital protection and risk management</li><li>Disciplined entries and exits</li>
-    <li>Patience instead of unnecessary trading</li><li>Consistency and long-term growth</li></ul></div>
-  <div class="card"><h3 style="margin-top:0">Our objective</h3><p>Focus on quality opportunities rather than the number of trades.</p>
-    <p class="hint" id="asof"></p></div>
+  <div class="card"><ul class="tick"><li>Quality trade opportunities</li><li>Capital protection and risk management</li><li>Disciplined entries and exits</li><li>Patience instead of unnecessary trading</li><li>Consistency and long-term growth</li></ul></div>
+  <div class="card"><h3 style="margin-top:0">Our objective</h3><p>Focus on quality opportunities rather than the number of trades.</p><p><a href="services.html">Our services →</a></p></div>
 </div>
-<h2>Recent trading days</h2>
-<div class="scroll free"><table><thead><tr><th>Date</th><th class="r">Trades</th><th class="r">Points</th><th class="r">Net P&amp;L</th></tr></thead><tbody id="recent"><tr><td colspan="4" class="hint">Loading…</td></tr></tbody></table></div>
 
 </main>
 <div id="site-footer"></div>
-<script>IPD.shell("index.html");
-(async()=>{const s=await IPD.publicSummary();if(!s)return;
-const tile=(l,v,n,c='')=>`<div class="card stat"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
-document.getElementById('stats').innerHTML=
- tile('Net P&L',IPD.inr(s.net_pnl),'on '+IPD.inr(s.starting_capital)+' capital log',IPD.cls(s.net_pnl))+
- tile('Points captured',IPD.num(s.points),s.trades+' completed trades')+
- tile('Trading days',s.trading_days,'since '+IPD.monthLabel(s.monthly[0]?.month||'2026-04'))+
- tile('Trade outcomes',s.wins+' / '+s.losses+' / '+s.breakeven,'profit / loss / breakeven');
-document.getElementById('asof').textContent='Updated up to '+IPD.fmtDate(s.last_updated)+'.';
-document.getElementById('recent').innerHTML=s.recent_days.slice(0,5).map(d=>`<tr><td>${IPD.fmtDate(d.d)}</td><td class="r">${d.trades}</td><td class="r ${IPD.cls(d.points)}">${IPD.num(d.points)}</td><td class="r ${IPD.cls(d.net)}">${IPD.inr(d.net)}</td></tr>`).join('');})();</script></body></html>
+<script>
+IPD.shell("index.html");
+const QUOTES=["Patience pays. Discipline compounds.","Protect your capital first — profits follow the process.","Quality over quantity: one good trade beats ten rushed ones.","The market rewards discipline, not impatience.","Consistency is built one disciplined trade at a time.","A missed trade is never a reason to force the next one.","Trail with discipline. Let the winners run."];
+let qi=0;const qe=document.getElementById("quote"),dots=document.getElementById("dots");
+function showQ(){qe.style.opacity=0;setTimeout(()=>{qe.textContent="“"+QUOTES[qi]+"”";dots.innerHTML=QUOTES.map((_,i)=>`<i class="${i===qi?"on":""}"></i>`).join("");qe.style.opacity=1;qi=(qi+1)%QUOTES.length;},350);}
+showQ();setInterval(showQ,6000);
+(async()=>{
+ if(!IPD.sb){document.getElementById("eq").textContent="Data not available yet.";return;}
+ try{
+  const pf=(await IPD.loadPortfolios())[0]; if(!pf){document.getElementById("eq").textContent="No data yet.";return;}
+  const a=IPD.analyze(pf,await IPD.fetchTrades(pf.id));
+  const tile=(l,v,n,c="")=>`<div class="card stat"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="n">${n}</div></div>`;
+  document.getElementById("tiles").innerHTML=tile("Net P&L",IPD.pnl(a.net),pf.name+" portfolio",IPD.cls(a.net))+tile("Points moved",IPD.pts(a.points),a.n+" completed trades",IPD.cls(a.points))+tile("Win rate",a.winRate.toFixed(1)+"%",a.wins+" profit · "+a.losses+" loss · "+a.be+" breakeven")+tile("Trading days",a.daily.length,a.lastTrade?"last trade "+IPD.fmtDate(a.lastTrade):"");
+  document.getElementById("eqTitle").textContent="Equity curve — "+pf.name+" portfolio";
+  IPD.equityChart(document.getElementById("eq"),a.curve,a.cap);
+  IPD.donut(document.getElementById("dn"),a);
+  document.getElementById("basis").textContent="Based on a "+pf.name+" capital log with about "+pf.capital_pct+"% of capital used per trade. Net of estimated charges.";
+ }catch(e){console.error(e);document.getElementById("eq").textContent="Could not load data.";}
+})();
+</script></body></html>
